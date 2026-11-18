@@ -13,9 +13,12 @@ import { EmailService } from './email.service';
       useFactory: (config: ConfigService) => ({
         transport: {
           host: config.get('SMTP_HOST', 'mailhog'),
-          port: config.get('SMTP_PORT', 1025),
-          ignoreTLS: true,
-          secure: false, // true for 465, false for other ports
+          port: Number(config.get('SMTP_PORT', 1025)),
+          secure: Number(config.get('SMTP_PORT', 1025)) === 465,
+          // Allow STARTTLS on other ports; require it for authenticated SMTP.
+          requireTLS:
+            Number(config.get('SMTP_PORT', 1025)) !== 465 &&
+            Boolean(config.get('SMTP_USER')),
           auth: config.get('SMTP_USER')
             ? {
                 user: config.get('SMTP_USER'),

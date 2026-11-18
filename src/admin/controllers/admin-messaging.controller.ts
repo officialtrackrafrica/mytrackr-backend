@@ -9,13 +9,17 @@ import {
   Query,
   Req,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBody,
   ApiCookieAuth,
   ApiOperation,
   ApiResponse,
   ApiTags,
+  ApiConsumes,
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/guards';
 import { PoliciesGuard } from '../../casl/guards/policies.guard';
@@ -64,6 +68,8 @@ export class AdminMessagingController {
   }
 
   @Post('compose')
+  @UseInterceptors(FileInterceptor('attachment', { limits: { fileSize: 10_000_000 } }))
+  @ApiConsumes('application/json', 'multipart/form-data')
   @CheckPolicies((ability: AppAbility) => ability.can(Action.Manage, 'all'))
   @ApiOperation({
     summary: 'Compose and send an admin email or push notification',
@@ -73,8 +79,16 @@ export class AdminMessagingController {
     status: 201,
     description: 'Message sent and optionally saved as template',
   })
-  async compose(@Body() dto: ComposeAdminMessageDto, @Req() req: any) {
-    const result = await this.messagingService.composeMessage(req.user.id, dto);
+  async compose(
+    @Body() dto: ComposeAdminMessageDto,
+    @UploadedFile() attachment: Express.Multer.File | undefined,
+    @Req() req: any,
+  ) {
+    const result = await this.messagingService.composeMessage(
+      req.user.id,
+      dto,
+      attachment,
+    );
     await this.auditService.log(
       'ADMIN_MESSAGE_SENT',
       'AdminMessage',

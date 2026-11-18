@@ -4,6 +4,10 @@ import { In, Repository } from 'typeorm';
 import { User } from '../../auth/entities/user.entity';
 import { Subscription } from '../../payments/entities/subscription.entity';
 import { EmailService } from '../../email/email.service';
+import {
+  normalizeEmailContent,
+  sanitizeEmailHtml,
+} from '../../email/email-content';
 import { AdminMessage } from '../entities/admin-message.entity';
 import { AdminMessageTemplate } from '../entities/admin-message-template.entity';
 import {
@@ -149,11 +153,38 @@ export class AdminMessagingService {
     };
   }
 
-  async composeMessage(adminId: string, dto: ComposeAdminMessageDto) {
+  async composeMessage(
+    adminId: string,
+    dto: ComposeAdminMessageDto,
+    attachment?: Express.Multer.File,
+  ) {
     const channel = dto.channel || 'email';
     const subject = dto.subject;
-    const body = dto.body;
+    const content =
+      channel === 'email'
+        ? normalizeEmailContent(dto.body, dto.bodyHtml)
+        : { text: dto.body, html: undefined };
+    const body = content.text;
+    const bodyHtml = content.html;
     const recipients = await this.resolveRecipients(dto);
+
+    const messageMetadata = {
+      ...(dto.metadata || {}),
+      ...(bodyHtml ? { bodyHtml } : {}),
+      ...(attachment
+        ? {
+            attachment: {
+              filename: attachment.originalname,
+              contentType: attachment.mimetype,
+              size: attachment.size,
+            },
+          }
+        : {}),
+    };
+    const templateMetadata = {
+      ...(dto.metadata || {}),
+      ...(bodyHtml ? { bodyHtml } : {}),
+    };
 
     const savedTemplate =
       dto.saveAsTemplate !== false
@@ -162,7 +193,7 @@ export class AdminMessagingService {
             name: dto.templateName || subject,
             subject,
             body,
-            metadata: dto.metadata,
+            metadata: templateMetadata,
           })
         : null;
 
@@ -173,7 +204,7 @@ export class AdminMessagingService {
       recipients,
       subject,
       body,
-      metadata: dto.metadata || null,
+      metadata: Object.keys(messageMetadata).length ? messageMetadata : null,
       templateId: savedTemplate?.id || null,
       createdBy: adminId,
       sentAt: new Date(),
@@ -187,7 +218,25 @@ export class AdminMessagingService {
     if (channel === 'email') {
       for (const recipient of recipients) {
         try {
-          await this.emailService.sendCustomEmail(recipient, subject, body);
+          if (attachment) {
+            await this.emailService.sendCustomEmail(
+              recipient,
+              subject,
+              body,
+              attachment,
+              bodyHtml || undefined,
+            );
+          } else if (bodyHtml) {
+            await this.emailService.sendCustomEmail(
+              recipient,
+              subject,
+              body,
+              undefined,
+              bodyHtml,
+            );
+          } else {
+            await this.emailService.sendCustomEmail(recipient, subject, body);
+          }
           sent++;
         } catch (error) {
           failed.push({
@@ -232,7 +281,10 @@ export class AdminMessagingService {
       recipients: dto.recipients || [],
       subject: dto.subject,
       body: dto.body,
-      metadata: dto.metadata || null,
+      metadata: {
+        ...(dto.metadata || {}),
+        ...(dto.bodyHtml ? { bodyHtml: sanitizeEmailHtml(dto.bodyHtml) } : {}),
+      },
       templateId: null,
       createdBy: adminId,
     });
@@ -253,7 +305,11 @@ export class AdminMessagingService {
       recipients: dto.recipients ?? message.recipients,
       subject: dto.subject ?? message.subject,
       body: dto.body ?? message.body,
-      metadata: dto.metadata ?? message.metadata,
+      metadata: {
+        ...(message.metadata || {}),
+        ...(dto.metadata || {}),
+        ...(dto.bodyHtml ? { bodyHtml: sanitizeEmailHtml(dto.bodyHtml) } : {}),
+      },
     });
 
     return this.messagesRepository.save(message);

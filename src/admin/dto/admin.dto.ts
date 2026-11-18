@@ -485,6 +485,14 @@ export const ADMIN_RECIPIENT_GROUPS = [
 export type AdminRecipientGroup = (typeof ADMIN_RECIPIENT_GROUPS)[number];
 
 export class ComposeAdminMessageDto {
+  @ApiPropertyOptional({
+    type: 'string',
+    format: 'binary',
+    description: 'Optional email attachment (maximum 10 MB)',
+  })
+  @IsOptional()
+  attachment?: any;
+
   @ApiPropertyOptional({ enum: ['email', 'push'], default: 'email' })
   @IsOptional()
   @IsIn(['email', 'push'])
@@ -512,9 +520,22 @@ export class ComposeAdminMessageDto {
   @IsString()
   subject: string;
 
-  @ApiProperty({ description: 'Email body or push message body' })
+  @ApiProperty({
+    description:
+      'Plain-text email body or push message. Legacy editor HTML in email body is also accepted and sanitized; prefer bodyHtml for rich text.',
+  })
   @IsString()
   body: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Optional rich email content as HTML from the editor. The server sanitizes it before sending; provide body as the plain-text fallback.',
+    example:
+      '<h2>Welcome</h2><p><strong>Thanks for using MyTrackr.</strong></p>',
+  })
+  @IsOptional()
+  @IsString()
+  bodyHtml?: string;
 
   @ApiPropertyOptional({
     default: true,

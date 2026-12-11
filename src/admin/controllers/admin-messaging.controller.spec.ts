@@ -150,6 +150,8 @@ describe('AdminMessagingController compose integration', () => {
     expect(email.html).toContain('<h2>Welcome</h2>');
     expect(email.html).toContain('<strong>Formatted content</strong>');
     expect(email.html).toContain('Safe content');
+    expect(email.html).toContain('background:#135ed6;border-bottom:4px solid #cae596');
+    expect(email.html).not.toContain('>MyTrackr</div>');
     expect(email.html).not.toContain('<script>');
     expect(email.html).not.toContain('onclick=');
     expect(email.attachments).toEqual([
